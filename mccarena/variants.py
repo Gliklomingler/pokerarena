@@ -5,6 +5,13 @@ extra fields bots see. Add a new round's rules here (copy Bazaar as a template) 
 class Plain:
     """Heads-up no-limit hold'em, as in the 'Plain' rules."""
     name = "plain"
+    allin_ev = True  # all-in with cards to come is scored by the average over the remaining boards
+
+    def before_betting(self, ctx, street_index, ask, pot):  # after the street's cards, before its betting
+        pass
+
+    def showdown(self, ctx, v0, v1):  # +1: role 0 wins, -1: role 1 wins, 0: split
+        return (v0 > v1) - (v0 < v1)
 
     def deal(self, deck):
         return {"hole": [list(deck[0:2]), list(deck[2:4])], "board": list(deck[4:9]), "excluded": []}
@@ -65,4 +72,44 @@ class Bazaar(Plain):
         return {"my_pick": ctx["picks"][role], "opp_pick": ctx["picks"][1 - role], "clash": ctx["clash"]}
 
 
-VARIANTS = {v.name: v for v in (Plain(), Bazaar())}
+class Seesaw(Plain):
+    """Round 2 'Seesaw': after the river card (before its betting) both say "high" or "low" at the same time.
+    Showdown: both high -> better hand wins; both low -> worse hand wins; different -> split (0 for both).
+    All-in hands score their actual result (the whole board is dealt before the call)."""
+    name = "seesaw"
+    allin_ev = False
+
+    def deal(self, deck):
+        ctx = Plain.deal(self, deck)
+        ctx["sides"] = None
+        return ctx
+
+    def before_betting(self, ctx, street_index, ask, pot):
+        if street_index != 3:
+            return
+        from cards import name
+        sides = []
+        for role in (0, 1):
+            st = {"hand": ctx["hand"], "hole": [name(c) for c in ctx["hole"][role]],
+                  "board": [name(c) for c in ctx["board"]], "pot": pot, "button": ctx["button"] == role,
+                  "variant": self.name}
+            sides.append(ask(role, "seesaw", st, lambda r: r in ("high", "low"), "high", missing_is_fault=False))
+        ctx["sides"] = sides
+
+    def state_extras(self, ctx, role):
+        if not ctx.get("sides"):
+            return {}
+        return {"my_side": ctx["sides"][role], "opp_side": ctx["sides"][1 - role]}
+
+    def end_extras(self, ctx, role):
+        return self.state_extras(ctx, role)
+
+    def showdown(self, ctx, v0, v1):
+        a, b = ctx["sides"] or ("high", "high")
+        if a != b:
+            return 0
+        c = (v0 > v1) - (v0 < v1)
+        return c if a == "high" else -c
+
+
+VARIANTS = {v.name: v for v in (Plain(), Bazaar(), Seesaw())}

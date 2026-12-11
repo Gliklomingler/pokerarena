@@ -129,8 +129,11 @@ def play_hand(seats, roles_to_seat, variant, deck, hand_no, button, rng, log=Non
         contrib[role] += amt
         return amt
 
+    ask = lambda role, method, st, validate, default, missing_is_fault=True: \
+        S(role).ask(method, st, validate, default, missing_is_fault)  # noqa: E731
     for si, street in enumerate(STREETS):
         board = board_all[:BOARD_AT[si]]
+        V.before_betting(ctx, si, ask, contrib[0] + contrib[1])
         if si == 0:
             bets = [0, 0]
             bets[button] = put(button, SB)
@@ -211,9 +214,9 @@ def play_hand(seats, roles_to_seat, variant, deck, hand_no, button, rng, log=Non
         shown_board = board_all[:BOARD_AT[si]]
     else:
         v0, v1 = eval7(hole[0] + board_all), eval7(hole[1] + board_all)
-        real = m if v0 > v1 else -m if v0 < v1 else 0
+        real = m * V.showdown(ctx, v0, v1)
         ev = real
-        if allin_board is not None and allin_board < 5:
+        if V.allin_ev and allin_board is not None and allin_board < 5:
             eq = runout_equity(hole[0], hole[1], board_all[:allin_board], ctx.get("excluded", []), rng)
             ev = (2 * eq - 1) * m
         shown_board = board_all
@@ -226,7 +229,8 @@ def play_hand(seats, roles_to_seat, variant, deck, hand_no, button, rng, log=Non
     if log is not None:
         log.append({"hand": hand_no, "button": button, "hole": [[name(c) for c in h] for h in hole],
                     "board": [name(c) for c in board_all], "history": history, "real": real, "ev": ev,
-                    **({"picks": ctx["picks"], "clash": ctx["clash"]} if "picks" in ctx else {})})
+                    **({"picks": ctx["picks"], "clash": ctx["clash"]} if "picks" in ctx else {}),
+                    **({"sides": ctx["sides"]} if ctx.get("sides") else {})})
     return real, ev
 
 

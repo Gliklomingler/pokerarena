@@ -13,6 +13,8 @@ Bazaar additions:
   its private card", like the example bot, plus "always 0" and "random"), updated from the picks it shows.
 Time: adaptive sample counts (a few ms per decision), checks clock_ms; every method is wrapped so it never faults.
 """
+import bisect
+import math
 import random
 import time
 
@@ -31,7 +33,7 @@ PARAMS = {
     'respect': 0.015, 'limp': 1.0, 'threebet': 1.01, 'raise_eq': 1.01, 'raise_pot': 1.0, 'bluff': 0.0,
     'bluff_eq': 0.35, 'bluff_size': 0.6, 'pick_best': 0.6, 'pick_zero': 0.3, 'pick_rand': 0.1, 'target_ms': 4.0,
     'portfolio': 1, 'p_n0': 60.0, 'x_bluff': 0.35, 'x_station_bet': 0.52, 'x_station_size': 1.6, 'x_aggr_call': 0.45,
-    'x_passive_call': 0.56,
+    'x_passive_call': 0.56, 'ss_soft': 0.04, 'ss_split_shove': 1,
 }
 # PARAMS-END
 _S169 = {
@@ -275,6 +277,61 @@ class Bot:
         self.hand_hist = []
         self.my_last = None
         self.bet_this_hand = False
+        self.river = None
+        self.opp_high = 0   # how often the opponent said high (this half)
+        self.opp_sides = 0
+        self.side_seen = False
+
+    # -- seesaw (round 2): high or low after the river card ----------------------------------------------------
+    def _river_model(self, hole, board):
+        """Against every possible opponent hand: the chance that it says high (the example rule: high when its
+        strength vs a random hand is above 0.5, softened), and whether we beat it. Returns the value of saying
+        high / low and our win probability against the hands that make the same call."""
+        used = set(hole) | set(board)
+        deck = [c for c in range(52) if c not in used]
+        vals = []
+        for i in range(len(deck)):
+            a = deck[i]
+            for j in range(i + 1, len(deck)):
+                vals.append(_eval7([a, deck[j]] + board))
+        mine = _eval7(hole + board)
+        sv = sorted(vals)
+        n = len(sv)
+        width = max(1e-3, P["ss_soft"])
+        # opponent model: the example rule, mixed with "always high" / "always low" as its own calls suggest
+        n_obs = self.opp_sides
+        f = (self.opp_high + 1.0) / (n_obs + 2.0)
+        shrink = n_obs / (n_obs + 10.0)
+        a_hi = max(0.0, 2 * f - 1) * shrink
+        a_lo = max(0.0, 1 - 2 * f) * shrink
+        wh = lh = th = wl = ll = tl = 0.0
+        for v in vals:
+            lo = bisect.bisect_left(sv, v)
+            hi = bisect.bisect_right(sv, v)
+            pct = (lo + 0.5 * (hi - lo)) / n
+            ph = a_hi + (1 - a_hi - a_lo) / (1.0 + math.exp(-(pct - 0.5) / width))
+            pl = 1.0 - ph
+            if mine > v:
+                wh += ph
+                ll += pl
+            elif mine < v:
+                lh += ph
+                wl += pl
+            else:
+                th += ph
+                tl += pl
+        return {"ev_high": (wh - lh) / n, "ev_low": (wl - ll) / n,
+                "eq_high": (wh + 0.5 * th) / max(1e-9, wh + lh + th),
+                "eq_low": (wl + 0.5 * tl) / max(1e-9, wl + ll + tl)}
+
+    def seesaw(self, state):
+        try:
+            hole = [_card(c) for c in state["hole"]]
+            board = [_card(c) for c in state["board"]]
+            self.river = self._river_model(hole, board)
+            return "high" if self.river["ev_high"] >= self.river["ev_low"] else "low"
+        except Exception:
+            return "high"
 
     # -- pick (expected value against a model of the opponent's pick, learned from its picks) ---------------------
     def _opp_pick_dist(self, x, m):
@@ -327,9 +384,18 @@ class Bot:
         self.hand_hist = []
         self.my_last = None
         self.bet_this_hand = False
+        self.river = None
+        self.side_seen = False
+
+    def _see_side(self, opp_side):
+        if opp_side in ("high", "low") and not self.side_seen:
+            self.side_seen = True
+            self.opp_sides += 1
+            self.opp_high += opp_side == "high"
 
     def on_hand_end(self, result):
         try:
+            self._see_side(result.get("opp_side"))
             if not self.learned:
                 self._learn_pick(result.get("opp_pick"))
                 self.learned = True
@@ -417,7 +483,20 @@ class Bot:
     def _act(self, state):
         q = self._effective()
         legal = state["legal"]
-        eq, known = self._equity(state)
+        side, opp_side = state.get("my_side"), state.get("opp_side")
+        self._see_side(opp_side)
+        if side and opp_side and side != opp_side and P["ss_split_shove"]:
+            # Different calls: a showdown is split (0 for both), so calling cannot lose and folding can.
+            # Betting everything is free too: a call gets it back, a fold gives us the pot.
+            if "raise" in legal:
+                return {"action": "raise", "amount": state["max_raise"]}
+            return {"action": "call"} if "call" in legal else {"action": "check"}
+        if side and opp_side:
+            if self.river is None:
+                self.river = self._river_model([_card(c) for c in state["hole"]], [_card(c) for c in state["board"]])
+            eq, known = (self.river["eq_high"] if side == "high" else self.river["eq_low"]), []
+        else:
+            eq, known = self._equity(state)
         to_call = state["to_call"]
         pip = START_STACK - state["my_stack"]
         opp_pip = START_STACK - state["opp_stack"]

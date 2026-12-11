@@ -7,7 +7,7 @@ Python 3.9+, standard library only. Run everything from the repo root (`pokerare
 | File | Purpose |
 |---|---|
 | `engine.py` | The round rules: blinds 1/2, 100 chips, min-raise rule, faults (illegal / >100 ms / bank of 15 ms per deal + 500 ms), duplicate matches (same deals, seats and cards swapped, bots restarted), all-in hands scored by the average over the remaining boards, result 25/n·Σd bb/100 |
-| `variants.py` | Round rules: `plain`, `bazaar`. A new round = a new class here (copy `Bazaar`) |
+| `variants.py` | Round rules: `plain`, `bazaar` (round 1), `seesaw` (round 2). A new round = a new class here |
 | `shim/mcc.py` | Stand-in for the platform's `mcc` module (equity, preflop_strength, pot_odds) |
 | `bots/` | The pool. One file per bot; the file name is the bot's name |
 | `matrix.py` | Plays every pair that has fewer than `--target` deals (only the missing ones), in parallel |
@@ -15,6 +15,11 @@ Python 3.9+, standard library only. Run everything from the repo root (`pokerare
 | `tune.py` | **Best response**: tunes a template bot against the Nash mix + field and writes `bots/<out>.py` |
 | `psro.py` | The PSRO loop on one laptop: matrix → Nash → best response → add → repeat |
 | `sync.py` | Team sync: git pull → play your share of missing matches → push → report |
+
+Round 2 (Seesaw): run everything with `--variant seesaw`. `v2s` is the submission candidate: v2 + a high/low call
+that models the opponent's call (the example rule, adjusted to how often this opponent actually says high), river
+betting against the hands that made the same call, and, when the calls differ, all-in (a showdown would be split, so
+calling cannot lose and a fold by the opponent wins the pot). `example2` is the round's example bot.
 
 Starting pool: `v2` (our promoted Bazaar bot), `template` (= v2 with tunable PARAMS), `lag`, `tag`, `loosecall`,
 `portfolio` (template + safe opponent modelling), `nopick`, `middle` (a strong third-party-style bot), the round's
