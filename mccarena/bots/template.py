@@ -36,6 +36,7 @@ PARAMS = {
     "portfolio": 0, "p_n0": 60.0, "x_bluff": 0.35, "x_station_bet": 0.52, "x_station_size": 1.6,
     "x_aggr_call": 0.45, "x_passive_call": 0.56,
     "ss_soft": 0.04, "ss_split_shove": 1,
+    "pf_odds": 0, "pf_margin": 0.08, "post_odds": 0, "post_margin": 0.05,
 }
 # PARAMS-END
 _S169 = {
@@ -537,6 +538,12 @@ class Bot:
         eqp = eq - q["penalty"] * (opp_pip - pip) / BB
         if known and (known[0] >> 2) >= 10 and state["opp_street_bet"] > state["my_street_bet"]:
             eqp -= q["respect"]
-        if eqp >= q["call"] and "call" in legal:
+        thr = q["call"]
+        odds = to_call / float(pot + to_call)
+        if preflop and q["pf_odds"]:        # defend the big blind by pot odds instead of a flat 50% equity
+            thr = min(thr, odds + q["pf_margin"])
+        if not preflop and q["post_odds"]:  # same after the flop
+            thr = min(thr, odds + q["post_margin"])
+        if eqp >= thr and "call" in legal:
             return {"action": "call"}
         return {"action": "fold"} if "fold" in legal else {"action": "check"}

@@ -20,7 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pool as P  # noqa: E402
 import report  # noqa: E402
 
-STEPS = {"open": 0.03, "bet": 0.03, "call": 0.02, "size": 0.25, "open_bb": 0.5,
+STEPS = {"pf_odds": [0, 1], "pf_margin": [0.04, 0.08, 0.12, 0.16], "post_odds": [0, 1],
+         "post_margin": [0.0, 0.05, 0.10, 0.15], "open": 0.03, "bet": 0.03, "call": 0.02, "size": 0.25, "open_bb": 0.5,
          "limp": [1.0, 0.42, 0.38, 0.34], "threebet": [1.01, 0.78, 0.72, 0.66], "raise_eq": [1.01, 0.88, 0.82, 0.76],
          "bluff": [0.0, 0.08, 0.16, 0.25, 0.35], "bluff_size": [0.4, 0.6, 0.8, 1.0], "portfolio": [0, 1]}
 LIMITS = {"open": (0.30, 0.60), "bet": (0.45, 0.70), "call": (0.40, 0.60), "size": (0.5, 3.0), "open_bb": (2.0, 5.0)}
