@@ -11,3 +11,5 @@ euler/logs/*.out
 *.tgz
 __pycache__/
 mccarena/reports/
+!mccarena/results/
+!mccarena/results/**
