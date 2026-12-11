@@ -220,6 +220,9 @@ def play_hand(seats, roles_to_seat, variant, deck, hand_no, button, rng, log=Non
             eq = runout_equity(hole[0], hole[1], board_all[:allin_board], ctx.get("excluded", []), rng)
             ev = (2 * eq - 1) * m
         shown_board = board_all
+    pay = V.payment(ctx)  # Gavel: the auction payment is part of the result
+    real += pay
+    ev += pay
     for role in (0, 1):
         delta = real if role == 0 else -real
         S(role).hook("on_hand_end", {"hand": hand_no, "delta": delta, "showdown": showdown,
@@ -228,9 +231,10 @@ def play_hand(seats, roles_to_seat, variant, deck, hand_no, button, rng, log=Non
                                       **V.end_extras(ctx, role)})
     if log is not None:
         log.append({"hand": hand_no, "button": button, "hole": [[name(c) for c in h] for h in hole],
-                    "board": [name(c) for c in board_all], "history": history, "real": real, "ev": ev,
+                    "board": [name(c) for c in board_all if c is not None], "history": history, "real": real, "ev": ev,
                     **({"picks": ctx["picks"], "clash": ctx["clash"]} if "picks" in ctx else {}),
-                    **({"sides": ctx["sides"]} if ctx.get("sides") else {})})
+                    **({"sides": ctx["sides"]} if ctx.get("sides") else {}),
+                    **({"auction": ctx["auction"]} if ctx.get("auction") else {})})
     return real, ev
 
 

@@ -31,6 +31,9 @@ class Plain:
     def end_extras(self, ctx, role):
         return {}
 
+    def payment(self, ctx):  # chips paid to role 0 outside the pot (negative: role 0 pays)
+        return 0
+
 
 class Bazaar(Plain):
     """Round 1 'Bazaar': 1 private card each, 3 face-up market cards, simultaneous pick by index; a clash gives
@@ -112,4 +115,58 @@ class Seesaw(Plain):
         return c if a == "high" else -c
 
 
-VARIANTS = {v.name: v for v in (Plain(), Bazaar(), Seesaw())}
+def _valid_bid(r):
+    return (isinstance(r, list) and len(r) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in r)
+            and r[0] >= 0 and 0 <= r[1] <= 2)
+
+
+class Gavel(Plain):
+    """Round 3 'Gavel': after the turn card (before its betting) 3 face-up lots are shown; both answer [bid, lot] at the
+    same time. The higher bid (capped at the pot) wins, pays its bid to the opponent outside the pot, and its lot is
+    the river; equal bids: no payment, a random lot. The other two lots are out of play. The auction is held also when
+    both are all-in. All-in hands score their actual result."""
+    name = "gavel"
+    allin_ev = False
+
+    def deal(self, deck):
+        return {"hole": [list(deck[0:2]), list(deck[2:4])], "board": list(deck[4:8]) + [None], "lots": list(deck[8:11]),
+                "tie": deck[11] % 3, "excluded": [], "auction": None}
+
+    def before_betting(self, ctx, street_index, ask, pot):
+        if street_index != 2:
+            return
+        from cards import name
+        ans = []
+        for role in (0, 1):
+            st = {"hand": ctx["hand"], "hole": [name(c) for c in ctx["hole"][role]],
+                  "board": [name(c) for c in ctx["board"][:4]], "lots": [name(c) for c in ctx["lots"]], "pot": pot,
+                  "button": ctx["button"] == role, "variant": self.name}
+            ans.append(ask(role, "gavel", st, _valid_bid, [0, 0], missing_is_fault=False))
+        bids = [min(a[0], pot) for a in ans]
+        lots = [a[1] for a in ans]
+        if bids[0] > bids[1]:
+            river, pay = lots[0], -bids[0]
+        elif bids[1] > bids[0]:
+            river, pay = lots[1], bids[1]
+        else:
+            river, pay = ctx["tie"], 0
+        ctx["board"][4] = ctx["lots"][river]
+        ctx["excluded"] = [c for i, c in enumerate(ctx["lots"]) if i != river]
+        ctx["auction"] = {"bids": bids, "lots": lots, "river": river, "pay": pay}
+
+    def payment(self, ctx):
+        return ctx["auction"]["pay"] if ctx.get("auction") else 0
+
+    def state_extras(self, ctx, role):
+        a = ctx.get("auction")
+        if not a:
+            return {}
+        from cards import name
+        return {"lots": [name(c) for c in ctx["lots"]], "river": name(ctx["board"][4]), "my_bid": a["bids"][role],
+                "opp_bid": a["bids"][1 - role], "my_lot": a["lots"][role], "opp_lot": a["lots"][1 - role]}
+
+    def end_extras(self, ctx, role):
+        return self.state_extras(ctx, role)
+
+
+VARIANTS = {v.name: v for v in (Plain(), Bazaar(), Seesaw(), Gavel())}
