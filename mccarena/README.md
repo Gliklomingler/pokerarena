@@ -13,6 +13,7 @@ Python 3.9+, standard library only. Run everything from the repo root (`pokerare
 | `matrix.py` | Plays every pair that has fewer than `--target` deals (only the missing ones), in parallel |
 | `report.py` | Field score (average vs everyone, each capped at ±150 like the contest), **Nash mix**, result vs the mix, faults, speed |
 | `tune.py` | **Best response**: tunes a template bot against the Nash mix + field and writes `bots/<out>.py` |
+| `paired.py` | Compares versions of a bot on the same deals (e.g. `python3 paired.py live,live_sv_wc lag,v2s,top_shover`) |
 | `psro.py` | The PSRO loop on one laptop: matrix → Nash → best response → add → repeat |
 | `sync.py` | Team sync: git pull → play your share of missing matches → push → report |
 
