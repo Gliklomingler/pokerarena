@@ -10,3 +10,4 @@ tuning/*/cache/
 euler/logs/*.out
 *.tgz
 __pycache__/
+mccarena/reports/
