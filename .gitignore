@@ -1,0 +1,12 @@
+build/
+arena
+tests
+data/fro116/
+results/
+queue/
+_to_delete/
+tuning/*/tmp/
+tuning/*/cache/
+euler/logs/*.out
+*.tgz
+__pycache__/
